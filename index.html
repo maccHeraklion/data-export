@@ -3,306 +3,229 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MACC Εξαγωγή Δεδομένων</title>
+<title>Διαχείριση · MACC Εξαγωγή</title>
 <link rel="stylesheet" href="/style.css">
+<style>
+  main { max-width: 1120px; }
+  .top { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  .card.off { opacity: .6; }
+  .line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .line input[data-k="name"] { flex: 1 1 220px; width: auto; font-weight: 600; }
+  .btn { font: inherit; font-size: 13px; padding: 6px 11px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--text); cursor: pointer; }
+  .btn.main { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+  .btn.danger { color: var(--error); }
+  code { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+  .field { border-top: 1px solid var(--border); margin-top: 14px; padding-top: 14px; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 10px 0; min-width: 900px; }
+  th { text-align: left; font-weight: 600; color: var(--muted); padding: 4px 6px; }
+  td { padding: 4px 6px; }
+  td input { padding: 6px 8px; font-size: 13px; }
+  td:nth-child(1) input { min-width: 175px; }
+  td:nth-child(2) input { min-width: 250px; }
+  td:nth-child(3) input, td:nth-child(4) input { min-width: 105px; }
+  .tag { white-space: nowrap; font-weight: 600; }
+  .tag.ok { color: var(--accent); }
+  .tag.bad { color: var(--error); }
+  .tag.none { color: var(--muted); }
+  #changes { position: sticky; top: 0; z-index: 2; border-color: var(--accent); }
+  #changes ol { margin: 8px 0 12px; padding-left: 20px; }
+  .summary { color: var(--muted); margin: 0 0 16px; }
+</style>
 </head>
 <body>
 <main>
-  <h1 id="title">Εξαγωγή δεδομένων</h1>
-  <p class="sub" id="subtitle">Φόρτωση…</p>
-
-  <form id="f" hidden>
-    <label id="fieldRow">Αγρός
-      <select id="field"></select>
-    </label>
-    <label>Όργανο
-      <select id="station"></select>
-    </label>
-    <div class="row">
-      <label>Από <input type="date" id="from" required></label>
-      <label>Έως <input type="date" id="to" required></label>
-    </div>
-    <div class="quick">
-      <button type="button" data-days="1">Σήμερα</button>
-      <button type="button" data-days="7">7 ημέρες</button>
-      <button type="button" data-days="30">30 ημέρες</button>
-      <button type="button" data-days="90">90 ημέρες</button>
-      <button type="button" data-days="365">1 έτος</button>
-    </div>
-    <label>Μορφή CSV
-      <select id="sep">
-        <option value=";">Excel ελληνικό (; και δεκαδικό κόμμα)</option>
-        <option value=",">Διεθνές (, και δεκαδική τελεία)</option>
-      </select>
-      <span class="hint">Οι ώρες στο αρχείο είναι σε ώρα Ελλάδας, με επιπλέον στήλη UTC.</span>
-    </label>
-    <button class="primary" id="go" type="submit">Κατέβασμα</button>
+  <form id="login" hidden>
+    <h1>Διαχείριση εξαγωγών</h1>
+    <label>Κωδικός <input type="password" id="pw" autocomplete="current-password" required></label>
+    <button class="primary" type="submit">Είσοδος</button>
+    <div id="loginMsg" class="error" role="alert"></div>
   </form>
 
-  <div id="status">
-    <div class="bar" id="bar"><div></div></div>
-    <div id="msg"></div>
+  <div id="app" hidden>
+    <div class="top">
+      <h1>Διαχείριση εξαγωγών</h1>
+      <div class="line">
+        <button class="btn" data-act="addClient">Νέος πελάτης</button>
+        <button class="btn" data-act="logout">Αποσύνδεση</button>
+      </div>
+    </div>
+    <div id="changes" class="card" hidden>
+      <strong>Έχεις αλλαγές που δεν ισχύουν ακόμα.</strong>
+      <ol>
+        <li>Πάτα «Αντιγραφή ρύθμισης».</li>
+        <li>Στο Vercel: Settings → Environment Variables → <code>CLIENTS</code> → επικόλληση → Save.</li>
+        <li>Deployments → Redeploy.</li>
+      </ol>
+      <div class="line">
+        <button class="btn main" data-act="copyConfig">Αντιγραφή ρύθμισης</button>
+        <button class="btn" data-act="reset">Αναίρεση αλλαγών</button>
+      </div>
+      <div id="problem" class="error" role="alert"></div>
+    </div>
+    <p class="summary" id="summary"></p>
+    <div id="list"></div>
   </div>
 </main>
 
 <script>
-const TZ = 'Europe/Athens';
-const SLUG = decodeURIComponent(location.pathname.replace(/^\/+|\/+$/g, ''));
-let LINK = null;        // { name, fields } από το /api/link
-const CHUNK_DAYS = 7;   // κάθε κομμάτι χρόνου φέρνεται ξεχωριστά
-const PARALLEL = 4;     // πόσα κομμάτια ταυτόχρονα
-
-// Προτιμώμενη σειρά στηλών· ό,τι δεν είναι εδώ μπαίνει μετά αλφαβητικά.
-const VAR_ORDER = ['air_temperature','air_humidity','dew_point','barometric_pressure_hpa','wind_speed_kmh','wind_speed_kmh2','peak_wind_gust_kmh','wind_direction_sensor','rain_gauge','rain_height','rain_height_acc','rain_height_hourly','rain_height_daily','rain_height_weekly','rain_height_monthly','rain_height_yearly','current_rain_height_daily','current_rain_height_weekly','current_rain_height_monthly','current_rain_height_yearly','uv_index','light_intensity','heat_index','wind_chill','thw_indexc','temperature','humidity','pressure','temp_soil','water_soil','conduct_soil','soil_moisture','soil_moisture1','soil_moisture2','soil_temperature1','soil_temperature2','conduct_soil1','conduct_soil2','pore_water_ec1','pore_water_ec2','soil_ph','leaf_moisture','leaf_temperature','bat'];
-
 const $ = (id) => document.getElementById(id);
-const msg = (html, cls = '') => { $('msg').className = cls; $('msg').innerHTML = html; };
-const setBar = (frac) => { $('bar').style.display = 'block'; $('bar').firstElementChild.style.width = (frac * 100).toFixed(1) + '%'; };
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const clone = (x) => JSON.parse(JSON.stringify(x));
+const STALE_HOURS = 24;
+let saved, cfg, status;
 
-// --- ημερομηνίες ---------------------------------------------------------
-const athensFmt = new Intl.DateTimeFormat('sv-SE', {
-  timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit',
-  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+const fmt = new Intl.DateTimeFormat('el-GR', { timeZone: 'Europe/Athens', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+function state(st) {
+  if (st.until) return ['none', `Έφυγε ${st.until}`];
+  const s = status[st.id];
+  if (!s) return ['none', 'Άγνωστο μέχρι το redeploy'];
+  if (s.error) return ['bad', 'Σφάλμα βάσης'];
+  if (!s.last) return ['bad', 'Δεν υπάρχει στη βάση'];
+  const ms = Date.parse(s.last + 'Z');
+  const old = Date.now() - ms > STALE_HOURS * 3600000;
+  return [old ? 'bad' : 'ok', (old ? 'Σταμάτησε ' : 'Ενεργό · ') + fmt.format(ms)];
+}
+
+// --- slugs -----------------------------------------------------------------
+const GR = { α:'a',β:'v',γ:'g',δ:'d',ε:'e',ζ:'z',η:'i',θ:'th',ι:'i',κ:'k',λ:'l',μ:'m',ν:'n',ξ:'x',ο:'o',π:'p',ρ:'r',σ:'s',ς:'s',τ:'t',υ:'y',φ:'f',χ:'ch',ψ:'ps',ω:'o' };
+function newSlug(name) {
+  const base = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[α-ω]/g, (c) => GR[c] || '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-$/, '') || 'link';
+  const rnd = [...crypto.getRandomValues(new Uint8Array(5))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return `${base}-${rnd}`;
+}
+
+// --- εμφάνιση ----------------------------------------------------------------
+const linkRow = (o, at) => `
+  <div class="line" style="margin-top:8px">
+    <code>${esc(location.origin)}/${esc(o.slug)}</code>
+    <button class="btn" data-act="copy" ${at}>Αντιγραφή link</button>
+    <a class="btn" style="text-decoration:none" href="/${esc(o.slug)}" target="_blank" rel="noopener">Άνοιγμα</a>
+    <button class="btn" data-act="rotate" ${at}>Νέο link</button>
+    <button class="btn" data-act="toggle" ${at}>${o.disabled ? 'Ενεργοποίηση' : 'Παύση'}</button>
+    <button class="btn danger" data-act="remove" ${at}>Αφαίρεση</button>
+  </div>`;
+
+function render() {
+  const stations = cfg.clients.flatMap((c) => c.fields.flatMap((f) => f.stations));
+  const bad = stations.filter((s) => state(s)[0] === 'bad').length;
+  const noData = cfg.clients.filter((c) => !c.fields.some((f) => f.stations.length)).length;
+  $('summary').textContent = `${cfg.clients.length} πελάτες · ${cfg.clients.reduce((n, c) => n + c.fields.length, 0)} αγροί · ${stations.length} όργανα, ${bad} με πρόβλημα · ${noData} πελάτες χωρίς όργανα στη βάση`;
+  $('list').innerHTML = cfg.clients.map((c, ci) => `
+    <section class="card ${c.disabled ? 'off' : ''}">
+      <div class="line"><input data-k="name" data-c="${ci}" value="${esc(c.name)}" aria-label="Όνομα πελάτη">${c.disabled ? '<span class="tag bad">Σε παύση</span>' : ''}</div>
+      ${linkRow(c, `data-c="${ci}"`)}
+      ${c.fields.map((f, fi) => {
+        const at = `data-c="${ci}" data-f="${fi}"`;
+        return `<div class="field">
+          <div class="line"><input data-k="name" ${at} value="${esc(f.name)}" aria-label="Όνομα αγρού">${f.disabled ? '<span class="tag bad">Σε παύση</span>' : ''}</div>
+          ${f.stations.length ? `<div class="scroll"><table>
+            <thead><tr><th>Όργανο</th><th>Όνομα στη βάση</th><th>Από (UTC)</th><th>Μέχρι (UTC)</th><th>Τελευταία μέτρηση</th><th></th></tr></thead>
+            <tbody>${f.stations.map((s, si) => {
+              const a = `${at} data-s="${si}"`, [cls, txt] = state(s);
+              return `<tr>
+                <td><input data-k="label" ${a} value="${esc(s.label)}" aria-label="Όργανο"></td>
+                <td><input data-k="id" ${a} value="${esc(s.id)}" aria-label="Όνομα στη βάση"></td>
+                <td><input data-k="since" ${a} value="${esc(s.since)}" placeholder="2026-03-26" aria-label="Από"></td>
+                <td><input data-k="until" ${a} value="${esc(s.until)}" placeholder="κενό" aria-label="Μέχρι"></td>
+                <td><span class="tag ${cls}">${esc(txt)}</span></td>
+                <td><button class="btn danger" data-act="remove" ${a}>Αφαίρεση</button></td></tr>`;
+            }).join('')}</tbody></table></div>` : '<p class="hint">Κανένα όργανο. Ο πελάτης βλέπει ότι δεν υπάρχουν ακόμα δεδομένα.</p>'}
+          <button class="btn" data-act="addStation" ${at}>Νέο όργανο</button>
+          <details style="margin-top:8px"><summary class="hint">Link μόνο για αυτόν τον αγρό</summary>${linkRow(f, at)}</details>
+        </div>`;
+      }).join('')}
+      <div class="field"><button class="btn" data-act="addField" data-c="${ci}">Νέος αγρός</button></div>
+    </section>`).join('');
+  showChanges();
+}
+
+function showChanges() {
+  $('changes').hidden = JSON.stringify(cfg) === JSON.stringify(saved);
+  $('problem').textContent = problem() || '';
+}
+
+// Ό,τι θα χαλούσε την εφαρμογή ή θα έδινε λάθος δεδομένα
+function problem() {
+  const slugs = new Set();
+  const when = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2})?$/;
+  for (const c of cfg.clients) for (const o of [c, ...c.fields]) {
+    if (!o.name.trim()) return 'Υπάρχει πελάτης ή αγρός χωρίς όνομα.';
+    if (slugs.has(o.slug)) return `Διπλό link: ${o.slug}`;
+    slugs.add(o.slug);
+    for (const s of o.stations || []) {
+      if (!/^[A-Za-z0-9_-]+$/.test(s.id)) return `${o.name}: συμπλήρωσε σωστά το «Όνομα στη βάση».`;
+      if (!s.label.trim()) return `${o.name}: υπάρχει όργανο χωρίς όνομα.`;
+      for (const k of ['since', 'until']) if (s[k] && (!when.test(s[k]) || isNaN(Date.parse(s[k])))) return `${o.name}: η ημερομηνία «${s[k]}» πρέπει να είναι όπως 2026-03-26.`;
+      if (s.since && s.until && s.since >= s.until) return `${o.name}: το «Από» είναι μετά το «Μέχρι».`;
+    }
+  }
+  return null;
+}
+
+async function copy(text, btn) {
+  const old = btn.textContent;
+  try { await navigator.clipboard.writeText(text); btn.textContent = 'Αντιγράφηκε'; }
+  catch { btn.textContent = 'Η αντιγραφή απέτυχε'; }
+  setTimeout(() => { btn.textContent = old; }, 1500);
+}
+
+// --- ενέργειες -----------------------------------------------------------------
+function target(d) {
+  const c = cfg.clients[d.c], f = d.f === undefined ? null : c.fields[d.f];
+  if (d.s !== undefined) return { obj: f.stations[d.s], list: f.stations, i: +d.s };
+  return f ? { obj: f, list: c.fields, i: +d.f } : { obj: c, list: cfg.clients, i: +d.c };
+}
+
+$('app').addEventListener('input', (e) => {
+  const d = e.target.dataset;
+  if (!d.k) return;
+  const { obj } = target(d), v = e.target.value.trim();
+  if (v || !['since', 'until'].includes(d.k)) obj[d.k] = v; else delete obj[d.k];
+  showChanges();
 });
-const toAthens = (ms) => athensFmt.format(new Date(ms)).replace(',', '');   // "2026-11-23 11:49:22"
-const todayAthens = () => toAthens(Date.now()).slice(0, 10);
+$('app').addEventListener('change', (e) => { if (['id', 'until'].includes(e.target.dataset.k)) render(); });
 
-// offset Αθήνας σε ms για συγκεκριμένη στιγμή
-function athensOffset(ms) {
-  const s = toAthens(ms);
-  const asUtc = Date.parse(s.replace(' ', 'T') + 'Z');
-  return asUtc - Math.floor(ms / 1000) * 1000;
-}
-// "2026-11-20" (μεσάνυχτα Αθήνας) -> ms UTC
-function athensMidnight(ymd) {
-  const guess = Date.parse(ymd + 'T00:00:00Z');
-  let t = guess - athensOffset(guess);
-  t = guess - athensOffset(t);
-  return t;
-}
-const addDays = (ymd, n) => new Date(Date.parse(ymd + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
-const dbStamp = (ms) => new Date(ms).toISOString().slice(0, 19);   // UTC χωρίς Z, όπως στη βάση
-
-function setRange(days) {
-  const to = todayAthens();
-  $('to').value = to;
-  $('from').value = addDays(to, -(days - 1));
-}
-
-// --- φόρτωση δεδομένων -----------------------------------------------------
-async function fetchChunk(job, fromMs, toMs, onRows) {
-  let cursor = null;
-  do {
-    const p = new URLSearchParams({ link: SLUG, field: job.field, station: job.station, from: dbStamp(fromMs), to: dbStamp(toMs) });
-    if (cursor) { p.set('after_date', cursor.after_date); p.set('after_var', cursor.after_var); }
-    let r, body;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      r = await fetch('/api/data?' + p);
-      body = await r.json().catch(() => ({ error: 'Μη έγκυρη απάντηση' }));
-      if (r.ok) break;
-      await new Promise((res) => setTimeout(res, 800 * (attempt + 1)));
-    }
-    if (!r.ok) throw new Error(body.error || ('HTTP ' + r.status));
-    onRows(body.rows);
-    cursor = body.next;
-  } while (cursor);
-}
-
-function buildCsv(byTime, vars, sep) {
-  const dec = sep === ';' ? (v) => String(v).replace('.', ',') : (v) => String(v);
-  const lines = [['Ώρα Ελλάδας', 'UTC', ...vars].join(sep)];
-  const times = [...byTime.keys()].sort();
-  for (const t of times) {
-    const rec = byTime.get(t);
-    const ms = Date.parse(t + 'Z');
-    const cells = [toAthens(ms), t.slice(0, 19).replace('T', ' ')];
-    for (const v of vars) cells.push(rec[v] === undefined || rec[v] === null ? '' : dec(rec[v]));
-    lines.push(cells.join(sep));
-  }
-  return String.fromCharCode(0xfeff) + lines.join('\r\n') + '\r\n';
-}
-
-function orderVars(set) {
-  const known = VAR_ORDER.filter((v) => set.has(v));
-  const rest = [...set].filter((v) => !VAR_ORDER.includes(v)).sort();
-  return [...known, ...rest];
-}
-
-// Όλες οι μετρήσεις ενός οργάνου -> κείμενο CSV, ή null αν δεν υπάρχουν
-async function exportOne(job, from, to, sep, onProgress) {
-  const chunks = [];
-  for (let d = from; d <= to; d = addDays(d, CHUNK_DAYS)) {
-    const next = addDays(d, CHUNK_DAYS) > to ? addDays(to, 1) : addDays(d, CHUNK_DAYS);
-    chunks.push([athensMidnight(d), athensMidnight(next)]);
-  }
-  const byTime = new Map(), vars = new Set(), queue = chunks.slice();
-  let done = 0, count = 0;
-  const onRows = (rows) => {
-    for (const [t, v, val] of rows) {
-      let rec = byTime.get(t);
-      if (!rec) { rec = {}; byTime.set(t, rec); }
-      rec[v] = val;
-      vars.add(v);
-    }
-    count += rows.length;
-    onProgress(done / chunks.length, count);
-  };
-  const worker = async () => {
-    while (queue.length) {
-      const [s, t] = queue.shift();
-      await fetchChunk(job, s, t, onRows);
-      onProgress(++done / chunks.length, count);
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(PARALLEL, chunks.length) }, worker));
-  return byTime.size ? { csv: buildCsv(byTime, orderVars(vars), sep), rows: byTime.size } : null;
-}
-
-// --- zip (για πολλά αρχεία μαζί) -------------------------------------------
-const CRC = Uint32Array.from({ length: 256 }, (_, n) => {
-  for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
-  return n >>> 0;
+$('app').addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-act]');
+  if (!btn) return;
+  const d = btn.dataset, act = d.act;
+  if (act === 'logout') { await fetch('/api/login', { method: 'DELETE' }); return location.reload(); }
+  if (act === 'copyConfig') { if (!problem()) copy(JSON.stringify(cfg), btn); return; }
+  if (act === 'copy') return copy(`${location.origin}/${target(d).obj.slug}`, btn);
+  if (act === 'reset') cfg = clone(saved);
+  if (act === 'addClient') cfg.clients.unshift({ slug: newSlug('pelatis'), name: 'Νέος πελάτης', fields: [] });
+  if (act === 'addField') cfg.clients[d.c].fields.push({ slug: newSlug('agros'), name: 'Νέος αγρός', stations: [] });
+  if (act === 'addStation') cfg.clients[d.c].fields[d.f].stations.push({ id: '', label: 'Μετεωρολογικός σταθμός' });
+  if (act === 'rotate') { const { obj } = target(d); obj.slug = newSlug(obj.name); }
+  if (act === 'toggle') { const { obj } = target(d); if (obj.disabled) delete obj.disabled; else obj.disabled = true; }
+  if (act === 'remove') { const { list, i } = target(d); list.splice(i, 1); }
+  render();
 });
-const crc32 = (u8) => { let c = 0xffffffff; for (const b of u8) c = CRC[(c ^ b) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
-const le = (...pairs) => { // [τιμή, bytes] little-endian
-  const out = [];
-  for (const [v, n] of pairs) for (let i = 0; i < n; i++) out.push(Math.floor(v / 2 ** (8 * i)) & 255);
-  return Uint8Array.from(out);
-};
-async function zipEntry(name, text) {
-  const raw = new TextEncoder().encode(text);
-  const packed = new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'));
-  const data = new Uint8Array(await new Response(packed).arrayBuffer());
-  return { name: new TextEncoder().encode(name), data, crc: crc32(raw), size: raw.length };
-}
-function buildZip(entries) {
-  const parts = [], dir = [];
-  let offset = 0, dirSize = 0;
-  for (const e of entries) {
-    // έκδοση 2.0, ονόματα UTF-8, deflate, σταθερή ημερομηνία 1/1/2026
-    const common = [[20, 2], [0x800, 2], [8, 2], [0, 2], [0x5c21, 2], [e.crc, 4], [e.data.length, 4], [e.size, 4], [e.name.length, 2], [0, 2]];
-    parts.push(le([0x04034b50, 4], ...common), e.name, e.data);
-    const head = le([0x02014b50, 4], [20, 2], ...common, [0, 2], [0, 2], [0, 2], [0, 4], [offset, 4]);
-    dir.push(head, e.name);
-    offset += 30 + e.name.length + e.data.length;
-    dirSize += head.length + e.name.length;
-  }
-  return new Blob([...parts, ...dir, le([0x06054b50, 4], [0, 2], [0, 2], [entries.length, 2], [entries.length, 2], [dirSize, 4], [offset, 4], [0, 2])], { type: 'application/zip' });
+window.addEventListener('beforeunload', (e) => { if (cfg && JSON.stringify(cfg) !== JSON.stringify(saved)) e.preventDefault(); });
+
+async function load() {
+  const r = await fetch('/api/admin');
+  if (r.status === 401) { $('login').hidden = false; $('pw').focus(); return; }
+  const body = await r.json();
+  if (!r.ok) { $('login').hidden = false; $('loginMsg').textContent = body.error; return; }
+  saved = body.config; cfg = clone(saved); status = body.status;
+  $('login').hidden = true;
+  $('app').hidden = false;
+  render();
 }
 
-function download(blob, name) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-}
-
-const safeName = (s) => s.replace(/[\\/:*?"<>|]+/g, '').trim().replace(/\s+/g, '_');
-
-// Τι ζητήθηκε: ένα ή περισσότερα όργανα, σε έναν ή όλους τους αγρούς
-function selectedJobs() {
-  const f = $('field').value, st = $('station').value, jobs = [];
-  LINK.fields.forEach((field, i) => {
-    if (f !== 'all' && Number(f) !== i) return;
-    field.stations.forEach((s, k) => {
-      const wanted = st === 'all' || (f === 'all' ? s.label === st : Number(st) === k);
-      if (wanted) jobs.push({ field: i, station: s.id, title: `${field.name} · ${s.label}`, base: `${safeName(field.name)}_${safeName(s.label)}` });
-    });
-  });
-  return jobs;
-}
-
-async function run(e) {
+$('login').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const from = $('from').value, to = $('to').value, sep = $('sep').value;
-  if (!from || !to) return;
-  if (from > to) return msg('Η ημερομηνία «Από» είναι μετά την «Έως».', 'error');
-  const jobs = selectedJobs();
-  if (!jobs.length) return msg('Δεν υπάρχουν όργανα για αυτή την επιλογή.', 'error');
-
-  $('go').disabled = true;
-  setBar(0);
-  msg('Φόρτωση…');
-  const files = [], empty = [], used = new Set();
-  try {
-    for (const [i, job] of jobs.entries()) {
-      const out = await exportOne(job, from, to, sep, (frac, count) => {
-        setBar((i + frac) / jobs.length);
-        msg(`${jobs.length > 1 ? `${i + 1}/${jobs.length} · ` : ''}${esc(job.title)}: ${count.toLocaleString('el-GR')} μετρήσεις…`);
-      });
-      if (!out) { empty.push(job.title); continue; }
-      let base = job.base;
-      for (let n = 2; used.has(base); n++) base = `${job.base}_${n}`;
-      used.add(base);
-      const name = `${base}_${from}_${to}.csv`;
-      files.push(jobs.length > 1 ? await zipEntry(name, out.csv) : { name, ...out });
-    }
-    setBar(1);
-    const note = empty.length && jobs.length > 1 ? `<br><strong>Χωρίς μετρήσεις στο διάστημα:</strong> ${empty.map(esc).join(', ')}.` : '';
-    if (!files.length) return msg('Δεν βρέθηκαν μετρήσεις για αυτό το διάστημα.');
-    if (jobs.length > 1) {
-      download(buildZip(files), `${safeName(LINK.name)}_${from}_${to}.zip`);
-      msg(`Έτοιμο: ${files.length} αρχεία σε ένα zip.${note}`);
-    } else {
-      download(new Blob([files[0].csv], { type: 'text/csv;charset=utf-8' }), files[0].name);
-      msg(`Έτοιμο: ${files[0].rows.toLocaleString('el-GR')} γραμμές.`);
-    }
-  } catch (err) {
-    msg('Σφάλμα: ' + esc(err.message), 'error');
-  } finally {
-    $('go').disabled = false;
-  }
-}
-
-// --- εκκίνηση --------------------------------------------------------------
-document.querySelectorAll('.quick button').forEach((b) => b.addEventListener('click', () => setRange(+b.dataset.days)));
-$('f').addEventListener('submit', run);
-setRange(7);
-
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
-async function init() {
-  const sub = $('subtitle');
-  if (!SLUG) { sub.textContent = 'Άνοιξε το link εξαγωγής που σου στείλαμε για τα δεδομένα σου.'; return; }
-  try {
-    const r = await fetch('/api/link?slug=' + encodeURIComponent(SLUG));
-    if (r.status === 404) { sub.textContent = 'Το link δεν είναι έγκυρο. Επικοινώνησε μαζί μας για το σωστό link.'; return; }
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    LINK = await r.json();
-  } catch (err) {
-    sub.textContent = 'Σφάλμα φόρτωσης: ' + err.message;
-    return;
-  }
-  document.title = LINK.name + ' · Εξαγωγή δεδομένων';
-  $('title').textContent = LINK.name;
-  if (!LINK.fields.some((f) => f.stations.length)) {
-    sub.textContent = 'Δεν υπάρχουν ακόμα διαθέσιμα δεδομένα.';
-    return;
-  }
-  sub.textContent = 'Κατέβασμα μετρήσεων σε αρχείο CSV.';
-  const many = LINK.fields.length > 1;
-  $('fieldRow').hidden = !many;
-  $('field').innerHTML = (many ? '<option value="all">Όλοι οι αγροί</option>' : '') +
-    LINK.fields.map((f, i) => `<option value="${i}">${esc(f.name)}</option>`).join('');
-  $('field').addEventListener('change', fillStations);
-  fillStations();
-  $('f').hidden = false;
-}
-
-function fillStations() {
-  const f = $('field').value;
-  let opts;
-  if (f === 'all') {
-    const labels = [...new Set(LINK.fields.flatMap((x) => x.stations.map((s) => s.label)))];
-    opts = labels.map((l) => [l, l]);
-  } else {
-    opts = LINK.fields[Number(f)].stations.map((s, k) => [k, s.label]);
-  }
-  $('station').innerHTML = (opts.length > 1 ? '<option value="all">Όλα τα όργανα</option>' : '') +
-    opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('');
-}
-init();
+  $('loginMsg').textContent = '';
+  const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: $('pw').value }) });
+  if (r.ok) { $('pw').value = ''; return load(); }
+  $('loginMsg').textContent = (await r.json().catch(() => ({}))).error || 'Σφάλμα εισόδου';
+});
+load();
 </script>
 </body>
 </html>

@@ -21,8 +21,8 @@ createServer(async (req, res) => {
     }
     // όπως τα rewrites στο vercel.json
     const file = path === '/style.css' ? 'style.css'
-      : path === '/admin' ? 'admin.html'
-      : path === '/' || /^\/[a-z0-9-]+$/.test(path) ? 'index.html' : null;
+      : path === '/' || path === '/admin' ? 'index.html'
+      : /^\/[a-z0-9-]+$/.test(path) ? 'export.html' : null;
     if (file) {
       res.setHeader('Content-Type', file.endsWith('.css') ? 'text/css' : 'text/html; charset=utf-8');
       return res.end(readFileSync(file));
