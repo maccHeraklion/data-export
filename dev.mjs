@@ -19,10 +19,13 @@ createServer(async (req, res) => {
       const mod = await import(`./api/${api[1]}.js`);
       return await mod.default(req, res);
     }
-    // όπως το rewrite στο vercel.json: /<slug> -> index.html
-    if (path === '/' || path === '/index.html' || /^\/[a-z0-9-]+\/?$/.test(path)) {
-      res.setHeader('Content-Type', 'text/html; charset=utf-8');
-      return res.end(readFileSync('index.html'));
+    // όπως τα rewrites στο vercel.json
+    const file = path === '/style.css' ? 'style.css'
+      : path === '/admin' ? 'admin.html'
+      : path === '/' || /^\/[a-z0-9-]+$/.test(path) ? 'index.html' : null;
+    if (file) {
+      res.setHeader('Content-Type', file.endsWith('.css') ? 'text/css' : 'text/html; charset=utf-8');
+      return res.end(readFileSync(file));
     }
     res.statusCode = 404;
     res.end('Not found');

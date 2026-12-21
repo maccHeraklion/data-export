@@ -1,13 +1,15 @@
 // Επιστρέφει μία "σελίδα" μετρήσεων ενός σταθμού για ένα χρονικό διάστημα.
 // Ο browser καλεί επανειλημμένα με το cursor `next` μέχρι να γυρίσει null.
 //
-// GET /api/data?field=<slug>&station=vria_1_weather_station
+// GET /api/data?link=<slug>&field=0&station=vria_1_weather_station
 //               &from=2026-11-01T00:00:00&to=2026-11-02T00:00:00
 //               [&after_date=...&after_var=...]
-// Ο σταθμός πρέπει να ανήκει στον αγρό του slug, αλλιώς 403.
+// field = θέση του αγρού στη λίστα που δίνει το /api/link για το ίδιο link.
+// Ο σταθμός πρέπει να ανήκει σε αυτόν τον αγρό, αλλιώς 403.
 // Οι ημερομηνίες είναι UTC χωρίς ζώνη, όπως είναι αποθηκευμένες στη βάση.
 
-import { getField } from '../lib/fields.js';
+import { resolveLink } from '../lib/config.js';
+import { send, safe } from '../lib/http.js';
 
 const PAGE = 1000;      // μέγιστο που επιστρέφει το Supabase ανά αίτημα
 const MAX_PAGES = 8;    // σελίδες ανά κλήση, για να μένουμε μακριά από το timeout του Vercel
@@ -22,14 +24,7 @@ function bound(v) {
   return s;
 }
 
-function send(res, status, body) {
-  res.statusCode = status;
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-store');
-  res.end(JSON.stringify(body));
-}
-
-export default async function handler(req, res) {
+export default safe(async (req, res) => {
   const { SUPABASE_URL, SUPABASE_KEY } = process.env;
   if (!SUPABASE_URL || !SUPABASE_KEY) return send(res, 500, { error: 'Λείπουν τα SUPABASE_URL / SUPABASE_KEY' });
 
@@ -40,7 +35,9 @@ export default async function handler(req, res) {
   let afterDate = q.get('after_date');
   let afterVar = q.get('after_var');
 
-  const field = getField(q.get('field'));
+  const link = resolveLink(q.get('link'));
+  if (!link) return send(res, 404, { error: 'Το link δεν είναι έγκυρο' });
+  const field = /^\d{1,3}$/.test(q.get('field') || '') ? link.fields[Number(q.get('field'))] : null;
   if (!field) return send(res, 404, { error: 'Δεν βρέθηκε ο αγρός' });
   const st = field.stations.find((s) => s.id === station);
   if (!st) return send(res, 403, { error: 'Ο σταθμός δεν ανήκει σε αυτόν τον αγρό' });
@@ -94,4 +91,4 @@ export default async function handler(req, res) {
     afterVar = last.variable;
   }
   send(res, 200, { rows, next: { after_date: afterDate, after_var: afterVar } });
-}
+});

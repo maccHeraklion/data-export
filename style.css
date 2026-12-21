@@ -1,0 +1,44 @@
+:root {
+  --bg: #f6f7f5; --card: #ffffff; --text: #1d2420; --muted: #5d6b63;
+  --border: #d9dfdb; --accent: #2f7d4f; --accent-text: #ffffff; --error: #b3261e;
+  --bar-bg: #e6ebe7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141816; --card: #1d2320; --text: #e6ece8; --muted: #9aa8a0;
+    --border: #333d38; --accent: #4fae76; --accent-text: #0d1410; --error: #f2857c;
+    --bar-bg: #2a322e;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+main { max-width: 560px; margin: 0 auto; padding: 32px 16px 48px; }
+h1 { font-size: 22px; margin: 0 0 4px; }
+.sub { color: var(--muted); margin: 0 0 24px; }
+[hidden] { display: none !important; }
+form { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; display: grid; gap: 16px; }
+label { display: grid; gap: 6px; font-weight: 600; font-size: 14px; }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+select, input {
+  font: inherit; color: var(--text); background: var(--bg);
+  border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px; width: 100%;
+}
+.quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.quick button {
+  font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 999px;
+  border: 1px solid var(--border); background: transparent; color: var(--text); cursor: pointer;
+}
+button.primary {
+  font: inherit; font-weight: 600; padding: 11px; border: 0; border-radius: 8px;
+  background: var(--accent); color: var(--accent-text); cursor: pointer;
+}
+button.primary:disabled { opacity: .55; cursor: default; }
+.hint { font-weight: 400; color: var(--muted); font-size: 13px; }
+#status { margin-top: 16px; min-height: 24px; }
+.bar { height: 8px; background: var(--bar-bg); border-radius: 999px; overflow: hidden; margin-bottom: 8px; display: none; }
+.bar > div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+.error { color: var(--error); }
+@media (max-width: 420px) { .row { grid-template-columns: 1fr; } }
