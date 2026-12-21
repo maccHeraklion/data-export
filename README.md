@@ -19,7 +19,7 @@
 | `SUPABASE_URL` | το URL του project |
 | `SUPABASE_KEY` | το publishable key (μόνο ανάγνωση) |
 | `CLIENTS` | όλο το περιεχόμενο του `clients.local.json` |
-| `ADMIN_PASSWORD` | κωδικός για τη διαχείριση, τουλάχιστον 16 χαρακτήρες |
+| `ADMIN_PASSWORD` | κωδικός για τη διαχείριση, τουλάχιστον 8 χαρακτήρες |
 
 3. Deploy.
 

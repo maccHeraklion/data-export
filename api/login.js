@@ -15,7 +15,7 @@ async function readJson(req) {
 export default safe(async (req, res) => {
   if (req.method === 'DELETE') return send(res, 200, { ok: true }, { 'Set-Cookie': logoutCookie() });
   if (req.method !== 'POST') return send(res, 405, { error: 'Μόνο POST' });
-  if (!adminReady()) return send(res, 503, { error: 'Λείπει το ADMIN_PASSWORD (τουλάχιστον 16 χαρακτήρες)' });
+  if (!adminReady()) return send(res, 503, { error: 'Λείπει το ADMIN_PASSWORD (τουλάχιστον 8 χαρακτήρες)' });
   let body;
   try { body = await readJson(req); } catch { body = {}; }
   if (!passwordOk(body?.password)) {
